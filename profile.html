@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MetaOriginal · Property Profile</title>
+<style>
+  :root{--bg:#0f0e0c;--card:#171511;--ac:#d4af6e;--tx:#f5f3ee;--dim:#9c968a;--bd:rgba(212,175,110,.22)}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--tx);font-family:'Inter',-apple-system,Segoe UI,sans-serif;line-height:1.5}
+  .wrap{max-width:760px;margin:0 auto;padding:40px 22px 96px}
+  h1{font-size:15px;letter-spacing:.2em;text-transform:uppercase;color:var(--ac);font-weight:600;margin:0 0 4px}
+  .sub{color:var(--dim);font-size:13px;margin:0 0 28px}
+  .status{display:inline-block;font-size:11px;letter-spacing:.1em;text-transform:uppercase;padding:4px 10px;border-radius:100px;border:1px solid var(--bd);color:var(--dim);margin-left:8px}
+  .f{display:block;margin-bottom:18px}
+  .f>span{display:block;font-size:12px;letter-spacing:.04em;color:var(--dim);margin-bottom:6px}
+  input,textarea{width:100%;background:var(--card);border:1px solid var(--bd);border-radius:10px;color:var(--tx);font:inherit;font-size:14px;padding:11px 13px;outline:none;resize:vertical}
+  input:focus,textarea:focus{border-color:var(--ac)}
+  .bar{position:sticky;bottom:0;background:linear-gradient(180deg,transparent,var(--bg) 35%);padding:18px 0 8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  button{font:inherit;font-size:12px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;border:none;border-radius:10px;padding:13px 22px;cursor:pointer}
+  .save{background:linear-gradient(180deg,var(--ac),#b8924f);color:#1a1714}
+  .pub{background:#2c2a25;color:var(--ac);border:1px solid var(--bd)}
+  .msg{font-size:13px;color:var(--ac)}
+  .note{color:var(--dim);font-size:12px;margin-top:24px;border-top:1px solid var(--bd);padding-top:16px}
+  .center{max-width:520px;margin:80px auto;text-align:center;color:var(--dim)}
+  .center b{color:var(--ac)}
+</style>
+</head>
+<body>
+<div id="app" class="center">Loading…</div>
+
+<script>
+(function () {
+  "use strict";
+  var FN = "https://nnetrtadrevwxectlqgx.supabase.co/functions/v1/scene-profile";
+
+  // Fields: [key, label, type ("text"|"area"), placeholder]
+  var FIELDS = [
+    ["projectName","Project / building name","text","e.g. Mr. C Residences"],
+    ["unit","Unit","text","e.g. Penthouse H"],
+    ["floor","Floor / level","text","e.g. 42nd floor"],
+    ["size","Size","text","e.g. 3,400 sq ft / 316 m²"],
+    ["beds","Bedrooms","text","e.g. 4"],
+    ["baths","Bathrooms","text","e.g. 4.5"],
+    ["ceiling","Ceiling height","text","e.g. 3.2 m"],
+    ["views","Orientation & views","area","e.g. SE-facing; skyline + bay views from the great room"],
+    ["location","Location & commute","area","One per line — e.g.\nDowntown — 12 min by car\nBeach — 6 min walk\nAirport — 25 min by car\nMetro — 4 min by bike"],
+    ["amenities","Building amenities","area","e.g. rooftop pool, spa, 24h concierge, valet parking, residents' lounge, pet-friendly"],
+    ["finishes","Finishes & features","area","e.g. Gaggenau appliances, oak herringbone floors, Calacatta marble, smart-home, motorized shades"],
+    ["roomNotes","Per-room selling points","area","e.g.\nGreat room — floor-to-ceiling glass, the entertaining centerpiece\nKitchen — waterfall island, hidden pantry\nPrimary suite — dual baths, custom closets"],
+    ["pricing","Pricing & availability","area","e.g. $6.2M · $1,820/sq ft · HOA $3,100/mo · available Q3 · incentive: 1yr HOA waived"],
+    ["pitch","Sales pitch flow","area","How you'd ideally walk a buyer through it — the story, the order, the emotional hooks."],
+    ["docs","Sales docs / talking points","area","Paste any brochure copy, fact sheets, FAQs, objection handling, etc."],
+    ["style","Broker style & persona","area","How should the AI sound? e.g. warm and understated, lead with lifestyle not specs, never pushy, concise."]
+  ];
+
+  function hashParams() {
+    var h = (location.hash || "").replace(/^#/, "");
+    var o = {}; h.split("&").forEach(function (p) { var kv = p.split("="); if (kv[0]) o[decodeURIComponent(kv[0])] = decodeURIComponent(kv[1] || ""); });
+    return o;
+  }
+  function esc(s){ return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+
+  var P = hashParams();
+  var app = document.getElementById("app");
+  if (!P.scene || !P.token) { app.innerHTML = "<b>Invalid link.</b><br>This property link is missing its access token. Please use the exact link MetaOriginal sent you."; return; }
+
+  var qs = "?scene=" + encodeURIComponent(P.scene) + "&token=" + encodeURIComponent(P.token) + (P.admin ? "&admin=" + encodeURIComponent(P.admin) : "");
+
+  fetch(FN + qs)
+    .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+    .then(function (res) {
+      if (!res.ok) { app.innerHTML = "<b>Can't open this profile.</b><br>" + esc(res.j.error || "access denied") + "."; return; }
+      render(res.j);
+    })
+    .catch(function (e) { app.innerHTML = "<b>Network error.</b><br>" + esc(e.message); });
+
+  function render(state) {
+    var draft = state.profile || {}, admin = !!state.admin;
+    var rows = FIELDS.map(function (f) {
+      var k = f[0], label = f[1], type = f[2], ph = f[3], v = esc(draft[k] || "");
+      var input = type === "area"
+        ? '<textarea id="' + k + '" rows="4" placeholder="' + esc(ph) + '">' + v + '</textarea>'
+        : '<input id="' + k + '" type="text" value="' + v + '" placeholder="' + esc(ph) + '" />';
+      return '<label class="f"><span>' + esc(label) + '</span>' + input + '</label>';
+    }).join("");
+
+    app.className = "wrap";
+    app.innerHTML =
+      '<h1>Property profile — ' + esc(P.scene) + '<span class="status" id="st">' + esc(state.status) + '</span></h1>' +
+      '<p class="sub">Fill this in as richly as you can — the more detail, the smarter and more specific the in-tour AI concierge becomes. Your input is saved as a draft and reviewed by MetaOriginal before it goes live.</p>' +
+      '<form id="form" onsubmit="return false">' + rows + '</form>' +
+      '<div class="bar"><button class="save" id="save">Save draft</button>' +
+      (admin ? '<button class="pub" id="pub">Publish (internal)</button>' : '') +
+      '<span class="msg" id="msg"></span></div>' +
+      '<p class="note">MetaOriginal × Shapespark · this link is private to your project.' + (admin ? ' Admin mode: Publish makes this the version the AI uses.' : '') + '</p>';
+
+    function collect() { var o = {}; FIELDS.forEach(function (f) { var el = document.getElementById(f[0]); o[f[0]] = el ? el.value.trim() : ""; }); return o; }
+    function post(action) {
+      var msg = document.getElementById("msg"); msg.textContent = "Saving…";
+      var url = FN + (action === "publish" && P.admin ? "?admin=" + encodeURIComponent(P.admin) : "");
+      var token = (action === "publish" && P.admin) ? P.admin : P.token;
+      fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scene: P.scene, token: token, profile: collect(), action: action }) })
+        .then(function (r) { return r.json(); })
+        .then(function (j) { if (j.ok) { msg.textContent = action === "publish" ? "Published ✓" : "Draft saved ✓"; if (j.status) document.getElementById("st").textContent = j.status; } else { msg.textContent = "Error: " + (j.error || "failed"); } })
+        .catch(function (e) { msg.textContent = "Network error"; });
+    }
+    document.getElementById("save").addEventListener("click", function () { post("save"); });
+    var pub = document.getElementById("pub"); if (pub) pub.addEventListener("click", function () { post("publish"); });
+  }
+})();
+</script>
+</body>
+</html>
